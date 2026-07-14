@@ -1,0 +1,52 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { APP_FILTER } from '@nestjs/core';
+import configuration from './config/configuration';
+import { PrismaModule } from './common/prisma/prisma.module';
+import { RedisModule } from './common/redis/redis.module';
+import { AllExceptionsFilter } from './common/filters/http-exception.filter';
+
+import { AuthModule } from './modules/auth/auth.module';
+import { UsersModule } from './modules/users/users.module';
+import { RolesModule } from './modules/roles/roles.module';
+import { AiModule } from './modules/ai/ai.module';
+import { EmbeddingsModule } from './modules/embeddings/embeddings.module';
+import { KnowledgeModule } from './modules/knowledge/knowledge.module';
+import { ChatModule } from './modules/chat/chat.module';
+import { TicketModule } from './modules/ticket/ticket.module';
+import { UploadModule } from './modules/upload/upload.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { NotificationModule } from './modules/notification/notification.module';
+import { AuditModule } from './modules/audit/audit.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      load: [configuration],
+    }),
+    PrismaModule,
+    RedisModule,
+    AuthModule,
+    UsersModule,
+    RolesModule,
+    AiModule,
+    EmbeddingsModule,
+    KnowledgeModule,
+    ChatModule,
+    TicketModule,
+    UploadModule,
+    DashboardModule,
+    AnalyticsModule,
+    NotificationModule,
+    AuditModule,
+  ],
+  providers: [
+    {
+      provide: APP_FILTER,
+      useClass: AllExceptionsFilter,
+    },
+  ],
+})
+export class AppModule {}

@@ -1,0 +1,115 @@
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { AiService } from '../ai/ai.service';
+import { KnowledgeService } from '../knowledge/knowledge.service';
+import { ragPrompt, SYSTEM_SUPPORT } from '../ai/prompt/prompts';
+import { ChatMessage } from '../ai/providers/ai-provider.interface';
+import { SendMessageDto } from './dto/chat.dto';
+
+@Injectable()
+export class ChatService {
+  constructor(
+    private prisma: PrismaService,
+    private ai: AiService,
+    private knowledge: KnowledgeService,
+  ) {}
+
+  listConversations(userId: string) {
+    return this.prisma.conversation.findMany({
+      where: { userId },
+      orderBy: { updatedAt: 'desc' },
+      select: { id: true, title: true, createdAt: true, updatedAt: true },
+    });
+  }
+
+  async getConversation(userId: string, id: string) {
+    const convo = await this.prisma.conversation.findUnique({
+      where: { id },
+      include: { messages: { orderBy: { createdAt: 'asc' } } },
+    });
+    if (!convo) throw new NotFoundException('Conversation not found');
+    if (convo.userId !== userId) throw new ForbiddenException();
+    return convo;
+  }
+
+  async deleteConversation(userId: string, id: string) {
+    const convo = await this.prisma.conversation.findUnique({ where: { id } });
+    if (!convo || convo.userId !== userId) throw new NotFoundException();
+    await this.prisma.conversation.delete({ where: { id } });
+    return { deleted: true };
+  }
+
+  async sendMessage(userId: string, dto: SendMessageDto) {
+    const useKnowledge = dto.useKnowledge !== false;
+
+    // 1. resolve or create conversation
+    let conversationId = dto.conversationId;
+    if (!conversationId) {
+      const convo = await this.prisma.conversation.create({
+        data: { userId, title: dto.message.slice(0, 60) },
+      });
+      conversationId = convo.id;
+    }
+
+    // 2. store user message
+    await this.prisma.message.create({
+      data: { conversationId, role: 'USER', content: dto.message },
+    });
+
+    // 3. RAG retrieval
+    let sources: any[] = [];
+    let systemPrompt = SYSTEM_SUPPORT;
+    if (useKnowledge) {
+      const chunks = await this.knowledge.retrieve(dto.message, 4);
+      sources = chunks
+        .filter((c) => c.similarity > 0.2)
+        .map((c) => ({
+          knowledgeId: c.knowledgeId,
+          title: c.title,
+          category: c.category,
+          snippet: c.content.slice(0, 240),
+          similarity: Number(c.similarity.toFixed(3)),
+        }));
+      const contextText = sources
+        .map((s, i) => `[${i + 1}] (${s.title}) ${s.snippet}`)
+        .join('\n\n');
+      systemPrompt = ragPrompt(contextText);
+    }
+
+    // 4. build history (last 10 messages)
+    const history = await this.prisma.message.findMany({
+      where: { conversationId },
+      orderBy: { createdAt: 'asc' },
+      take: 10,
+    });
+    const messages: ChatMessage[] = [
+      { role: 'system', content: systemPrompt },
+      ...history.map((m) => ({
+        role: m.role.toLowerCase() as 'user' | 'assistant',
+        content: m.content,
+      })),
+    ];
+
+    // 5. get answer
+    const answer = await this.ai.chat(messages);
+
+    // 6. store assistant message
+    const assistantMsg = await this.prisma.message.create({
+      data: {
+        conversationId,
+        role: 'ASSISTANT',
+        content: answer,
+        sources: sources.length ? sources : undefined,
+      },
+    });
+    await this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: { updatedAt: new Date() },
+    });
+
+    return {
+      conversationId,
+      message: { id: assistantMsg.id, role: 'ASSISTANT', content: answer, sources },
+    };
+  }
+}
