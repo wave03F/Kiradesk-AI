@@ -113,11 +113,38 @@ export interface Ticket {
   assignee?: Pick<User, "id" | "name"> | null;
   departmentId?: string | null;
   department?: Department | null;
+  conversationId?: string | null;
+  slaDueAt?: string | null;
+  firstResponseAt?: string | null;
+  escalated?: boolean;
+  csatRating?: number | null;
+  csatComment?: string | null;
   resolvedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   comments?: Comment[];
   history?: TicketHistoryEntry[];
+}
+
+export interface SimilarTicket {
+  id: string;
+  code: string;
+  title: string;
+  status: TicketStatus;
+  category: string;
+  similarity: number;
+}
+
+export interface CannedResponse {
+  id: string;
+  title: string;
+  body: string;
+  category: string;
+  shortcut?: string | null;
+  createdById?: string | null;
+  createdBy?: Pick<User, "id" | "name"> | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface DashboardOverview {
@@ -161,6 +188,13 @@ export interface ResolutionByCategory {
   category: string;
   avgHours: number;
   total: number;
+}
+
+export interface CsatSummary {
+  average: number | null;
+  responses: number;
+  satisfaction: number | null;
+  distribution: { rating: number; count: number }[];
 }
 
 export interface RoleDistribution {

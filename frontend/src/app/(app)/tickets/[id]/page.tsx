@@ -11,10 +11,14 @@ import {
   Lock,
   Clock,
   User as UserIcon,
+  AlertTriangle,
+  Star,
+  MessageSquareQuote,
+  Copy,
 } from "lucide-react";
-import { ticketService, usersService } from "@/lib/services";
+import { ticketService, usersService, cannedResponseService } from "@/lib/services";
 import { apiError } from "@/lib/api";
-import type { TicketPriority, TicketStatus } from "@/lib/types";
+import type { CannedResponse, TicketPriority, TicketStatus } from "@/lib/types";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/field";
@@ -35,6 +39,9 @@ export default function TicketDetailPage() {
 
   const [comment, setComment] = useState("");
   const [isInternal, setIsInternal] = useState(false);
+  const [cannedOpen, setCannedOpen] = useState(false);
+  const [csatRating, setCsatRating] = useState(0);
+  const [csatComment, setCsatComment] = useState("");
 
   const { data: ticket, isLoading } = useQuery({
     queryKey: ["ticket", id],
@@ -73,6 +80,36 @@ export default function TicketDetailPage() {
     onError: (err) => toast.error(apiError(err)),
   });
 
+  const { data: similar = [] } = useQuery({
+    queryKey: ["ticket-similar", id],
+    queryFn: () => ticketService.similar(id),
+    enabled: isStaff,
+  });
+
+  const { data: cannedResponses = [] } = useQuery({
+    queryKey: ["canned-responses"],
+    queryFn: () => cannedResponseService.list(),
+    enabled: isStaff,
+  });
+
+  const isRequester = user?.id === ticket?.requesterId;
+  const canRateCsat =
+    isRequester && (ticket?.status === "RESOLVED" || ticket?.status === "CLOSED");
+
+  const submitCsat = useMutation({
+    mutationFn: () => ticketService.submitCsat(id, { rating: csatRating, comment: csatComment }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["ticket", id] });
+      toast.success("ขอบคุณสำหรับคะแนนความพึงพอใจ");
+    },
+    onError: (err) => toast.error(apiError(err)),
+  });
+
+  const insertCanned = (c: CannedResponse) => {
+    setComment((prev) => (prev ? `${prev}\n${c.body}` : c.body));
+    setCannedOpen(false);
+  };
+
   if (isLoading) return <PageLoader />;
   if (!ticket) return <div className="py-20 text-center text-ink-500">ไม่พบ Ticket</div>;
 
@@ -92,6 +129,18 @@ export default function TicketDetailPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {ticket.escalated && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-600">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              เกิน SLA
+            </span>
+          )}
+          {!ticket.escalated && ticket.slaDueAt && ticket.status !== "RESOLVED" && ticket.status !== "CLOSED" && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-ink-100 px-2 py-1 text-xs text-ink-600">
+              <Clock className="h-3.5 w-3.5" />
+              SLA {timeAgo(ticket.slaDueAt)}
+            </span>
+          )}
           <StatusBadge status={ticket.status} />
           <PriorityBadge priority={ticket.priority} />
         </div>
@@ -134,6 +183,75 @@ export default function TicketDetailPage() {
             </Card>
           )}
 
+          {/* CSAT survey */}
+          {canRateCsat && (
+            <Card className="border-amber-200 bg-amber-50/40">
+              <CardBody>
+                {ticket.csatRating ? (
+                  <div>
+                    <p className="text-sm font-semibold text-ink-800">คะแนนความพึงพอใจของคุณ</p>
+                    <div className="mt-2 flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <Star
+                          key={n}
+                          className={
+                            n <= (ticket.csatRating ?? 0)
+                              ? "h-5 w-5 fill-amber-400 text-amber-400"
+                              : "h-5 w-5 text-ink-300"
+                          }
+                        />
+                      ))}
+                    </div>
+                    {ticket.csatComment && (
+                      <p className="mt-2 text-sm text-ink-600">{ticket.csatComment}</p>
+                    )}
+                  </div>
+                ) : (
+                  <div>
+                    <p className="text-sm font-semibold text-ink-800">
+                      ให้คะแนนการช่วยเหลือครั้งนี้
+                    </p>
+                    <p className="mt-0.5 text-xs text-ink-500">ความคิดเห็นของคุณช่วยให้เราพัฒนาบริการ</p>
+                    <div className="mt-3 flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => setCsatRating(n)}
+                          aria-label={`ให้ ${n} ดาว`}
+                        >
+                          <Star
+                            className={
+                              n <= csatRating
+                                ? "h-7 w-7 fill-amber-400 text-amber-400 transition"
+                                : "h-7 w-7 text-ink-300 transition hover:text-amber-300"
+                            }
+                          />
+                        </button>
+                      ))}
+                    </div>
+                    <Textarea
+                      value={csatComment}
+                      onChange={(e) => setCsatComment(e.target.value)}
+                      rows={2}
+                      placeholder="ความคิดเห็นเพิ่มเติม (ไม่บังคับ)"
+                      className="mt-3"
+                    />
+                    <Button
+                      size="sm"
+                      className="mt-2"
+                      disabled={csatRating < 1}
+                      loading={submitCsat.isPending}
+                      onClick={() => submitCsat.mutate()}
+                    >
+                      ส่งคะแนน
+                    </Button>
+                  </div>
+                )}
+              </CardBody>
+            </Card>
+          )}
+
           {/* Comments */}
           <Card>
             <CardHeader>
@@ -163,6 +281,39 @@ export default function TicketDetailPage() {
               )}
 
               <div className="border-t border-ink-100 pt-4">
+                {isStaff && cannedResponses.length > 0 && (
+                  <div className="relative mb-2">
+                    <button
+                      type="button"
+                      onClick={() => setCannedOpen((v) => !v)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 px-2.5 py-1.5 text-xs text-ink-600 transition hover:bg-ink-50"
+                    >
+                      <MessageSquareQuote className="h-3.5 w-3.5" />
+                      คำตอบสำเร็จรูป
+                    </button>
+                    {cannedOpen && (
+                      <>
+                        <div className="fixed inset-0 z-10" onClick={() => setCannedOpen(false)} />
+                        <div className="absolute z-20 mt-1 max-h-72 w-80 overflow-y-auto rounded-xl border border-ink-200 bg-paper p-1 shadow-pop">
+                          {cannedResponses.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => insertCanned(c)}
+                              className="flex w-full flex-col items-start gap-0.5 rounded-lg px-3 py-2 text-left transition hover:bg-ink-50"
+                            >
+                              <span className="flex items-center gap-1.5 text-sm font-medium text-ink-800">
+                                <Copy className="h-3.5 w-3.5 text-ink-400" />
+                                {c.title}
+                              </span>
+                              <span className="line-clamp-2 text-xs text-ink-500">{c.body}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
                 <Textarea
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
@@ -288,6 +439,31 @@ export default function TicketDetailPage() {
               )}
             </CardBody>
           </Card>
+
+          {isStaff && similar.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Ticket ที่คล้ายกัน</CardTitle>
+              </CardHeader>
+              <CardBody className="space-y-2">
+                {similar.map((s) => (
+                  <Link
+                    key={s.id}
+                    href={`/tickets/${s.id}`}
+                    className="block rounded-lg border border-ink-100 px-3 py-2 transition hover:border-brand-300 hover:bg-brand-50/40"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] text-brand-600">{s.code}</span>
+                      <span className="rounded bg-ink-100 px-1.5 py-0.5 text-[10px] text-ink-500">
+                        {Math.round(s.similarity * 100)}% ตรงกัน
+                      </span>
+                    </div>
+                    <p className="mt-0.5 line-clamp-1 text-sm text-ink-700">{s.title}</p>
+                  </Link>
+                ))}
+              </CardBody>
+            </Card>
+          )}
         </div>
       </div>
     </div>

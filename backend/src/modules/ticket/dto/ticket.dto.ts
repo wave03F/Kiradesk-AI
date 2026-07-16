@@ -1,5 +1,13 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
 import { TicketPriority, TicketStatus } from '../../../common/enums';
 
 export class CreateTicketDto {
@@ -16,6 +24,11 @@ export class CreateTicketDto {
   @ApiProperty({ required: false, description: 'ให้ AI ช่วยจัดหมวดหมู่/ความสำคัญอัตโนมัติ', default: true })
   @IsOptional()
   autoClassify?: boolean;
+
+  @ApiProperty({ required: false, description: 'อ้างอิงการสนทนา AI ที่ยกระดับมาเป็น Ticket' })
+  @IsOptional()
+  @IsString()
+  conversationId?: string;
 }
 
 export class UpdateTicketDto {
@@ -49,4 +62,29 @@ export class AddCommentDto {
   @ApiProperty({ required: false, default: false })
   @IsOptional()
   isInternal?: boolean;
+}
+
+export class CsatDto {
+  @ApiProperty({ minimum: 1, maximum: 5, description: 'คะแนนความพึงพอใจ 1-5' })
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  rating: number;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  comment?: string;
+}
+
+export class CheckDuplicatesDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  title: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  description?: string;
 }

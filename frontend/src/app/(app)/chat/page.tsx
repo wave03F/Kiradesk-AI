@@ -15,6 +15,7 @@ import {
   Trash2,
   MessageSquareText,
   Database,
+  LifeBuoy,
 } from "lucide-react";
 import { chatService, aiService } from "@/lib/services";
 import { apiError } from "@/lib/api";
@@ -135,6 +136,15 @@ export default function ChatPage() {
     router.push(`/tickets/new?${params.toString()}`);
   };
 
+  const escalateMutation = useMutation({
+    mutationFn: (conversationId: string) => chatService.escalate(conversationId),
+    onSuccess: (ticket) => {
+      toast.success(`สร้าง Ticket ${ticket.code} แล้ว`);
+      router.push(`/tickets/${ticket.id}`);
+    },
+    onError: (err) => toast.error(apiError(err)),
+  });
+
   return (
     <div className="flex h-[calc(100vh-8rem)] gap-4">
       {/* Conversation list */}
@@ -208,13 +218,26 @@ export default function ChatPage() {
               </p>
             </div>
           </div>
-          <button
-            onClick={startNew}
-            className="rounded-lg p-2 text-ink-400 hover:bg-ink-100 hover:text-ink-600 md:hidden"
-            aria-label="การสนทนาใหม่"
-          >
-            <Plus className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-1">
+            {activeId && messages.length > 0 && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => escalateMutation.mutate(activeId)}
+                loading={escalateMutation.isPending}
+              >
+                <LifeBuoy className="h-4 w-4" />
+                <span className="hidden sm:inline">แจ้งเป็น Ticket</span>
+              </Button>
+            )}
+            <button
+              onClick={startNew}
+              className="rounded-lg p-2 text-ink-400 hover:bg-ink-100 hover:text-ink-600 md:hidden"
+              aria-label="การสนทนาใหม่"
+            >
+              <Plus className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         <div ref={scrollRef} className="flex-1 space-y-5 overflow-y-auto p-5">

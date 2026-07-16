@@ -12,6 +12,7 @@ export const navItems: NavItem[] = [
   { label: "ผู้ช่วย AI", href: "/chat", icon: "smart_toy" },
   { label: "ฐานความรู้", href: "/knowledge", icon: "library_books" },
   { label: "Ticket", href: "/tickets", icon: "confirmation_number" },
+  { label: "คำตอบสำเร็จรูป", href: "/canned-responses", icon: "quickreply", roles: ["ADMIN", "AGENT"] },
   { label: "วิเคราะห์ข้อมูล", href: "/analytics", icon: "analytics", roles: ["ADMIN", "AGENT"] },
   { label: "ผู้ดูแลระบบ", href: "/admin", icon: "admin_panel_settings", roles: ["ADMIN"] },
   { label: "ตั้งค่า", href: "/settings", icon: "settings" },

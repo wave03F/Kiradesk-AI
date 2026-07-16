@@ -65,6 +65,7 @@ model User {
   notifications   Notification[]
   auditLogs       AuditLog[]
   feedbacks       Feedback[]
+  cannedResponses CannedResponse[]
 }
 
 model Knowledge {
@@ -119,6 +120,22 @@ model Ticket {
   departmentId String?
   department   Department?   @relation(fields: [departmentId], references: [id])
 
+  // Chat -> ticket escalation link
+  conversationId String?
+  conversation   Conversation? @relation(fields: [conversationId], references: [id])
+
+  // SLA tracking
+  slaDueAt        DateTime?
+  firstResponseAt DateTime?
+  escalated       Boolean   @default(false)
+
+  // CSAT (customer satisfaction) survey collected on resolution
+  csatRating  Int?
+  csatComment String? @db.Text
+
+  // Embedding for duplicate / similar ticket detection (managed via raw SQL)
+  embedding Unsupported("vector(768)")?
+
   resolvedAt DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
@@ -130,6 +147,7 @@ model Ticket {
   @@index([status])
   @@index([priority])
   @@index([requesterId])
+  @@index([assigneeId])
 }
 
 model Comment {
@@ -177,8 +195,23 @@ model Conversation {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   messages  Message[]
+  tickets   Ticket[]
 
   @@index([userId])
+}
+
+model CannedResponse {
+  id          String   @id @default(uuid())
+  title       String
+  body        String   @db.Text
+  category    String   @default("General")
+  shortcut    String?  @unique
+  createdById String?
+  createdBy   User?    @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([category])
 }
 
 model Message {

@@ -31,4 +31,9 @@ export class ChatController {
   send(@CurrentUser() user: AuthUser, @Body() dto: SendMessageDto) {
     return this.chatService.sendMessage(user.id, dto);
   }
+
+  @Post('conversations/:id/escalate')
+  escalate(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.chatService.escalateToTicket(user.id, id);
+  }
 }

@@ -2,10 +2,13 @@ import { api } from "./api";
 import type {
   AuthResponse,
   AuditEntry,
+  CannedResponse,
   CategoryCount,
   Comment as TicketComment,
   ClassifyResult,
   Conversation,
+  CsatSummary,
+  SimilarTicket,
   DashboardOverview,
   Knowledge,
   KnowledgeSource,
@@ -80,6 +83,8 @@ export const chatService = {
     api.delete(`/chat/conversations/${id}`).then((r) => r.data),
   send: (payload: { conversationId?: string; message: string; useKnowledge?: boolean }) =>
     api.post<SendMessageResult>("/chat/message", payload).then((r) => r.data),
+  escalate: (conversationId: string) =>
+    api.post<Ticket>(`/chat/conversations/${conversationId}/escalate`).then((r) => r.data),
 };
 
 /* -------------------------------- Knowledge ------------------------------- */
@@ -117,12 +122,29 @@ export const ticketService = {
   get: (id: string) => api.get<Ticket>(`/tickets/${id}`).then((r) => r.data),
   aiSuggest: (id: string) =>
     api.get<{ suggestion: string }>(`/tickets/${id}/ai-suggest`).then((r) => r.data),
+  similar: (id: string) =>
+    api.get<SimilarTicket[]>(`/tickets/${id}/similar`).then((r) => r.data),
+  checkDuplicates: (payload: { title: string; description?: string }) =>
+    api.post<SimilarTicket[]>("/tickets/check-duplicates", payload).then((r) => r.data),
   update: (
     id: string,
     payload: { status?: TicketStatus; priority?: TicketPriority; category?: string; assigneeId?: string },
   ) => api.patch<Ticket>(`/tickets/${id}`, payload).then((r) => r.data),
   addComment: (id: string, payload: { body: string; isInternal?: boolean }) =>
     api.post<TicketComment>(`/tickets/${id}/comments`, payload).then((r) => r.data),
+  submitCsat: (id: string, payload: { rating: number; comment?: string }) =>
+    api.post<{ rating: number; comment?: string }>(`/tickets/${id}/csat`, payload).then((r) => r.data),
+};
+
+/* ----------------------------- Canned responses -------------------------- */
+export const cannedResponseService = {
+  list: (params?: { search?: string; category?: string }) =>
+    api.get<CannedResponse[]>("/canned-responses", { params }).then((r) => r.data),
+  create: (payload: { title: string; body: string; category?: string; shortcut?: string }) =>
+    api.post<CannedResponse>("/canned-responses", payload).then((r) => r.data),
+  update: (id: string, payload: Partial<CannedResponse>) =>
+    api.patch<CannedResponse>(`/canned-responses/${id}`, payload).then((r) => r.data),
+  remove: (id: string) => api.delete(`/canned-responses/${id}`).then((r) => r.data),
 };
 
 /* -------------------------------- Dashboard ------------------------------- */
@@ -143,6 +165,7 @@ export const analyticsService = {
     api.get<KnowledgeUsage[]>("/analytics/knowledge-usage").then((r) => r.data),
   resolutionByCategory: () =>
     api.get<ResolutionByCategory[]>("/analytics/resolution-by-category").then((r) => r.data),
+  csat: () => api.get<CsatSummary>("/analytics/csat").then((r) => r.data),
 };
 
 /* ------------------------------ Notifications ----------------------------- */

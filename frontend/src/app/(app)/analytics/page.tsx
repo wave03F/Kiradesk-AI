@@ -38,6 +38,10 @@ export default function AnalyticsPage() {
     queryKey: ["analytics-usage"],
     queryFn: analyticsService.knowledgeUsage,
   });
+  const { data: csat } = useQuery({
+    queryKey: ["analytics-csat"],
+    queryFn: analyticsService.csat,
+  });
 
   const totalTickets = useMemo(() => statusBreakdown.reduce((s, r) => s + r.count, 0), [statusBreakdown]);
   const resolvedCount = useMemo(
@@ -208,6 +212,56 @@ export default function AnalyticsPage() {
                 })
               )}
             </div>
+          </div>
+
+          {/* CSAT satisfaction */}
+          <div className="glass-panel rounded-xl p-6">
+            <div className="mb-5 flex items-center justify-between">
+              <h3 className="text-lg font-bold tracking-tight text-ink-900">ความพึงพอใจ (CSAT)</h3>
+              <Icon name="sentiment_satisfied" size={18} className="text-brand-600" />
+            </div>
+            {!csat || csat.responses === 0 ? (
+              <p className="py-4 text-center text-sm text-ink-400">ยังไม่มีคะแนนความพึงพอใจ</p>
+            ) : (
+              <>
+                <div className="flex items-end gap-3">
+                  <div className="text-4xl font-extrabold tracking-tighter text-ink-900">
+                    {csat.average?.toFixed(1)}
+                    <span className="text-xl text-ink-400">/5</span>
+                  </div>
+                  <div className="mb-1 flex flex-col">
+                    <span className="font-mono text-xs font-bold text-emerald-600">
+                      {csat.satisfaction}% พอใจ
+                    </span>
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-ink-500">
+                      {csat.responses} รีวิว
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-4 space-y-1.5">
+                  {[...csat.distribution].reverse().map((d) => {
+                    const pct =
+                      csat.responses > 0 ? Math.round((d.count / csat.responses) * 100) : 0;
+                    return (
+                      <div key={d.rating} className="flex items-center gap-2">
+                        <span className="w-6 shrink-0 font-mono text-[11px] text-ink-500">
+                          {d.rating}★
+                        </span>
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-200/60">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-amber-400 to-amber-500"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="w-8 shrink-0 text-right font-mono text-[11px] text-ink-500">
+                          {d.count}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
 
           {/* Top KB leaderboard */}

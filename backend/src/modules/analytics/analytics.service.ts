@@ -43,6 +43,37 @@ export class AnalyticsService {
     return [...counts.values()].sort((a, b) => b.count - a.count).slice(0, 10);
   }
 
+  /** CSAT summary: average rating, response count and 1-5 distribution. */
+  async csatSummary() {
+    const agg = await this.prisma.ticket.aggregate({
+      _avg: { csatRating: true },
+      _count: { csatRating: true },
+      where: { csatRating: { not: null } },
+    });
+
+    const grouped = await this.prisma.ticket.groupBy({
+      by: ['csatRating'],
+      _count: { csatRating: true },
+      where: { csatRating: { not: null } },
+    });
+    const distMap = new Map<number, number>();
+    for (const g of grouped) {
+      if (g.csatRating != null) distMap.set(g.csatRating, g._count.csatRating);
+    }
+    const distribution = [1, 2, 3, 4, 5].map((rating) => ({
+      rating,
+      count: distMap.get(rating) ?? 0,
+    }));
+
+    const avg = agg._avg.csatRating ? Number(agg._avg.csatRating.toFixed(2)) : null;
+    return {
+      average: avg,
+      responses: agg._count.csatRating,
+      satisfaction: avg != null ? Math.round((avg / 5) * 100) : null,
+      distribution,
+    };
+  }
+
   async resolutionByCategory() {
     const rows = await this.prisma.$queryRawUnsafe<
       { category: string; avg_hours: number; total: number }[]

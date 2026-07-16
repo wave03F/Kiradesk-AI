@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AiService } from '../ai/ai.service';
 import { KnowledgeService } from '../knowledge/knowledge.service';
+import { TicketService } from '../ticket/ticket.service';
 import { ragPrompt, SYSTEM_SUPPORT } from '../ai/prompt/prompts';
 import { ChatMessage } from '../ai/providers/ai-provider.interface';
 import { SendMessageDto } from './dto/chat.dto';
@@ -12,7 +13,41 @@ export class ChatService {
     private prisma: PrismaService,
     private ai: AiService,
     private knowledge: KnowledgeService,
+    private tickets: TicketService,
   ) {}
+
+  /**
+   * Escalate an AI conversation into a support ticket. Uses the conversation
+   * transcript to build the ticket body and an AI-generated summary as title.
+   */
+  async escalateToTicket(userId: string, conversationId: string) {
+    const convo = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      include: { messages: { orderBy: { createdAt: 'asc' } } },
+    });
+    if (!convo) throw new NotFoundException('Conversation not found');
+    if (convo.userId !== userId) throw new ForbiddenException();
+    if (convo.messages.length === 0) {
+      throw new BadRequestException('การสนทนายังไม่มีข้อความ');
+    }
+
+    const transcript = convo.messages
+      .map((m) => `${m.role === 'USER' ? 'ผู้ใช้' : 'ผู้ช่วย AI'}: ${m.content}`)
+      .join('\n');
+
+    // First user message makes a good default title.
+    const firstUserMsg =
+      convo.messages.find((m) => m.role === 'USER')?.content ?? convo.title;
+    const title = firstUserMsg.slice(0, 120);
+
+    const description =
+      `ยกระดับจากการสนทนากับผู้ช่วย AI\n\n----- บทสนทนา -----\n${transcript}`.slice(0, 4000);
+
+    return this.tickets.create(
+      { title, description, autoClassify: true, conversationId },
+      userId,
+    );
+  }
 
   listConversations(userId: string) {
     return this.prisma.conversation.findMany({

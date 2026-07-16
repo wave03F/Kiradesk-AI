@@ -35,7 +35,7 @@ export class DashboardService {
       avgResolveHours = Number((totalMs / resolvedList.length / 3_600_000).toFixed(1));
     }
 
-    // AI accuracy from feedback
+    // AI accuracy from chat feedback (thumbs up/down)
     const feedbacks = await this.prisma.feedback.groupBy({
       by: ['rating'],
       _count: { rating: true },
@@ -43,6 +43,17 @@ export class DashboardService {
     const up = feedbacks.find((f) => f.rating === 1)?._count.rating || 0;
     const down = feedbacks.find((f) => f.rating === -1)?._count.rating || 0;
     const aiAccuracy = up + down > 0 ? Number(((up / (up + down)) * 100).toFixed(0)) : null;
+
+    // User satisfaction from ticket CSAT ratings (1-5 -> percentage).
+    const csat = await this.prisma.ticket.aggregate({
+      _avg: { csatRating: true },
+      _count: { csatRating: true },
+      where: { csatRating: { not: null } },
+    });
+    const userSatisfaction =
+      csat._count.csatRating > 0 && csat._avg.csatRating
+        ? Number(((csat._avg.csatRating / 5) * 100).toFixed(0))
+        : null;
 
     return {
       ticketsToday,
@@ -52,7 +63,7 @@ export class DashboardService {
       totalKnowledge,
       totalUsers,
       aiAccuracy,
-      userSatisfaction: aiAccuracy,
+      userSatisfaction,
     };
   }
 

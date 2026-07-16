@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 import { useRequireAuth } from "@/hooks/use-auth";
+import { useRealtime } from "@/hooks/use-realtime";
 import { PageLoader } from "@/components/ui/misc";
 import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, hydrated } = useRequireAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
+  useRealtime();
 
   if (!hydrated || !user) {
     return (

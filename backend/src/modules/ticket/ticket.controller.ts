@@ -1,7 +1,13 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { TicketService } from './ticket.service';
-import { AddCommentDto, CreateTicketDto, UpdateTicketDto } from './dto/ticket.dto';
+import {
+  AddCommentDto,
+  CheckDuplicatesDto,
+  CreateTicketDto,
+  CsatDto,
+  UpdateTicketDto,
+} from './dto/ticket.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -31,9 +37,19 @@ export class TicketController {
     return this.ticketService.list(user, { status, priority, category, mine });
   }
 
+  @Post('check-duplicates')
+  checkDuplicates(@Body() dto: CheckDuplicatesDto) {
+    return this.ticketService.checkDuplicates(`${dto.title}\n${dto.description ?? ''}`);
+  }
+
   @Get(':id')
   get(@Param('id') id: string) {
     return this.ticketService.get(id);
+  }
+
+  @Get(':id/similar')
+  similar(@Param('id') id: string) {
+    return this.ticketService.similar(id);
   }
 
   @Get(':id/ai-suggest')
@@ -51,5 +67,10 @@ export class TicketController {
   @Post(':id/comments')
   addComment(@Param('id') id: string, @Body() dto: AddCommentDto, @CurrentUser() user: AuthUser) {
     return this.ticketService.addComment(id, dto, user.id);
+  }
+
+  @Post(':id/csat')
+  submitCsat(@Param('id') id: string, @Body() dto: CsatDto, @CurrentUser() user: AuthUser) {
+    return this.ticketService.submitCsat(id, dto, user.id);
   }
 }

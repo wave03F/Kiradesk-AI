@@ -4,7 +4,7 @@ import { Suspense, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowLeft, Sparkles, Wand2 } from "lucide-react";
+import { ArrowLeft, Sparkles, Wand2, AlertTriangle } from "lucide-react";
 import { ticketService, aiService } from "@/lib/services";
 import { apiError } from "@/lib/api";
 import { PageHeader } from "@/components/layout/page-header";
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/field";
 import { PriorityBadge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
-import type { ClassifyResult } from "@/lib/types";
+import type { ClassifyResult, SimilarTicket } from "@/lib/types";
 
 function NewTicketForm() {
   const router = useRouter();
@@ -23,6 +23,7 @@ function NewTicketForm() {
   const [description, setDescription] = useState("");
   const [autoClassify, setAutoClassify] = useState(true);
   const [preview, setPreview] = useState<ClassifyResult | null>(null);
+  const [duplicates, setDuplicates] = useState<SimilarTicket[]>([]);
 
   useEffect(() => {
     const desc = params.get("description");
@@ -36,6 +37,11 @@ function NewTicketForm() {
       if (!title && res.summary) setTitle(res.summary);
     },
     onError: (err) => toast.error(apiError(err)),
+  });
+
+  const checkDup = useMutation({
+    mutationFn: () => ticketService.checkDuplicates({ title, description }),
+    onSuccess: (res) => setDuplicates(res),
   });
 
   const create = useMutation({
@@ -81,11 +87,43 @@ function NewTicketForm() {
             <Textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
+              onBlur={() => {
+                if (title.trim() && description.trim()) checkDup.mutate();
+              }}
               rows={8}
               className="mt-1.5"
               placeholder="อธิบายอาการ สิ่งที่ลองทำมาแล้ว และผลกระทบ..."
             />
           </div>
+
+          {duplicates.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+              <div className="flex items-center gap-1.5 text-sm font-medium text-amber-700">
+                <AlertTriangle className="h-4 w-4" />
+                พบ Ticket ที่อาจซ้ำกัน
+              </div>
+              <p className="mt-1 text-xs text-ink-500">
+                ลองตรวจสอบก่อน อาจมีคนแจ้งปัญหาเดียวกันไว้แล้ว
+              </p>
+              <div className="mt-2 space-y-1.5">
+                {duplicates.map((d) => (
+                  <Link
+                    key={d.id}
+                    href={`/tickets/${d.id}`}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-paper px-3 py-2 transition hover:bg-ink-50"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-sm text-ink-700">
+                      <span className="font-mono text-[11px] text-brand-600">{d.code}</span>{" "}
+                      {d.title}
+                    </span>
+                    <span className="shrink-0 rounded bg-ink-100 px-1.5 py-0.5 text-[10px] text-ink-500">
+                      {Math.round(d.similarity * 100)}%
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
 
           {preview && (
             <div className="rounded-xl border border-brand-200 bg-brand-50/60 p-4">

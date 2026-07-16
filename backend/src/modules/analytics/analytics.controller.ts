@@ -28,4 +28,9 @@ export class AnalyticsController {
   resolutionByCategory() {
     return this.analyticsService.resolutionByCategory();
   }
+
+  @Get('csat')
+  csat() {
+    return this.analyticsService.csatSummary();
+  }
 }
