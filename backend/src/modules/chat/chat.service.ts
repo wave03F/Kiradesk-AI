@@ -56,32 +56,33 @@ export class ChatService {
       data: { conversationId, role: 'USER', content: dto.message },
     });
 
-    // 3. RAG retrieval
+    // 3. RAG retrieval (limit to 2 sources for faster prompt processing)
     let sources: any[] = [];
     let systemPrompt = SYSTEM_SUPPORT;
     if (useKnowledge) {
-      const chunks = await this.knowledge.retrieve(dto.message, 4);
+      const chunks = await this.knowledge.retrieve(dto.message, 2);
       sources = chunks
-        .filter((c) => c.similarity > 0.2)
+        .filter((c) => c.similarity > 0.3)
         .map((c) => ({
           knowledgeId: c.knowledgeId,
           title: c.title,
           category: c.category,
-          snippet: c.content.slice(0, 240),
+          snippet: c.content.slice(0, 180),
           similarity: Number(c.similarity.toFixed(3)),
         }));
       const contextText = sources
         .map((s, i) => `[${i + 1}] (${s.title}) ${s.snippet}`)
-        .join('\n\n');
+        .join('\n');
       systemPrompt = ragPrompt(contextText);
     }
 
-    // 4. build history (last 10 messages)
+    // 4. build history (last 6 messages to reduce context size)
     const history = await this.prisma.message.findMany({
       where: { conversationId },
-      orderBy: { createdAt: 'asc' },
-      take: 10,
+      orderBy: { createdAt: 'desc' },
+      take: 6,
     });
+    history.reverse();
     const messages: ChatMessage[] = [
       { role: 'system', content: systemPrompt },
       ...history.map((m) => ({

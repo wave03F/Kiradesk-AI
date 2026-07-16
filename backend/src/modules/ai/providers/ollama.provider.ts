@@ -22,12 +22,15 @@ export class OllamaProvider implements AiProvider {
         model: options?.model || this.chatModel,
         messages,
         stream: false,
-        // qwen3 can spend a long time in its reasoning phase on local CPU.
-        // Support answers do not need hidden chain-of-thought output.
+        // qwen3 thinking mode is disabled to avoid expensive CoT on CPU.
         think: false,
+        // keep the model resident in memory so subsequent requests skip the
+        // expensive cold-load; big win for repeated chat turns on CPU.
+        keep_alive: '30m',
         options: {
           temperature: options?.temperature ?? 0.3,
-          num_predict: options?.maxTokens ?? 384,
+          num_predict: options?.maxTokens ?? 256,
+          num_ctx: 2048,
         },
       }),
     });

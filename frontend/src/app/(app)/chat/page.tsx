@@ -58,25 +58,30 @@ export default function ChatPage() {
     enabled: !!activeId,
   });
 
-  const messages: Message[] = activeId
-    ? activeConversation?.messages ?? []
-    : draft;
+  // Base messages from the loaded conversation, plus any optimistic drafts
+  // that haven't been persisted/refetched yet.
+  const baseMessages: Message[] = activeId ? activeConversation?.messages ?? [] : [];
+  const messages: Message[] = [...baseMessages, ...draft];
 
   const sendMutation = useMutation({
     mutationFn: chatService.send,
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       qc.invalidateQueries({ queryKey: ["conversations"] });
       if (activeId) {
-        qc.invalidateQueries({ queryKey: ["conversation", activeId] });
+        // refetch the current conversation, then drop the optimistic draft
+        await qc.invalidateQueries({ queryKey: ["conversation", activeId] });
+        setDraft([]);
       } else {
+        // switch to the newly created conversation and load it, then clear draft
         setActiveId(res.conversationId);
+        await qc.invalidateQueries({ queryKey: ["conversation", res.conversationId] });
         setDraft([]);
       }
     },
     onError: (err) => {
       toast.error(apiError(err));
-      // roll back optimistic user message when starting fresh
-      if (!activeId) setDraft((d) => d.slice(0, -1));
+      // roll back the optimistic user message on failure
+      setDraft((d) => d.slice(0, -1));
     },
   });
 
@@ -100,18 +105,17 @@ export default function ChatPage() {
     const trimmed = text.trim();
     if (!trimmed || sendMutation.isPending) return;
 
-    if (!activeId) {
-      // show the user's message immediately in the fresh view
-      setDraft([
-        {
-          id: `tmp-${Date.now()}`,
-          conversationId: "",
-          role: "USER",
-          content: trimmed,
-          createdAt: new Date().toISOString(),
-        },
-      ]);
-    }
+    // show the user's message immediately for both new and existing chats
+    setDraft((d) => [
+      ...d,
+      {
+        id: `tmp-${Date.now()}`,
+        conversationId: activeId ?? "",
+        role: "USER",
+        content: trimmed,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
     sendMutation.mutate({
       conversationId: activeId ?? undefined,
       message: trimmed,
